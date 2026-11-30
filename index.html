@@ -907,10 +907,10 @@ body::before {
         <span>Amount (USD)</span>
         <div class="input-symbol">
           <b>$</b>
-          <input type="number" id="dep-amount" min="1000" step="100" placeholder="1000" inputmode="decimal">
+          <input type="number" id="dep-amount" min="100" step="50" placeholder="100" inputmode="decimal">
         </div>
       </label>
-      <p class="field-hint" id="dep-hint">Minimum deposit: <b>$1,000.00</b></p>
+      <p class="field-hint" id="dep-hint">Minimum deposit: <b>$100.00</b></p>
 
       <button class="btn btn-primary btn-block" id="dep-continue">Continue to crypto</button>
       <p class="form-error" id="dep-error"></p>
@@ -942,7 +942,7 @@ body::before {
           <div class="timer-bar"><i id="dep-timer-bar"></i></div>
         </div>
 
-        <p class="field-hint" id="dep-tip">Send <b id="dep-amt-echo">$1,000.00</b> in <b id="dep-sym-echo">USDT</b> to the address above. Your balance is credited once the transfer is confirmed.</p>
+        <p class="field-hint" id="dep-tip">Send <b id="dep-amt-echo">$100.00</b> in <b id="dep-sym-echo">USDT</b> to the address above. Your balance is credited once the transfer is confirmed.</p>
 
         <button class="btn btn-primary btn-block" id="dep-confirm">I've sent the funds</button>
         <button class="btn btn-ghost btn-block" id="dep-back">Back to amount</button>
@@ -1008,7 +1008,7 @@ body::before {
         <input type="number" id="withdraw-amount" min="1" step="10" placeholder="0" inputmode="decimal">
       </div>
     </label>
-    <p class="field-hint hidden" id="withdraw-hint">Available to withdraw: <b id="withdraw-available">$0.00</b> · Minimum deposit to unlock withdrawals: <b>$30,000.00</b></p>
+    <p class="field-hint hidden" id="withdraw-hint">Available to withdraw: <b id="withdraw-available">$0.00</b> · Minimum deposit to unlock withdrawals: <b>$1,000.00</b></p>
 
     <button class="btn btn-primary btn-block" id="withdraw-confirm">Request withdrawal</button>
     <p class="form-error" id="withdraw-error"></p>
@@ -1016,8 +1016,8 @@ body::before {
     <div id="withdraw-denied" class="denied hidden">
       <span class="denied-ico" id="wn-ico">🔒</span>
       <div>
-        <p id="wn-title"><b>Minimum deposit to make a withdrawal is $30,000.</b></p>
-        <p class="d-sub" id="wn-sub">You have deposited <b id="withdraw-denied-amt">$0.00</b>. Deposit <b id="withdraw-denied-need">$30,000.00</b> more to unlock withdrawals.</p>
+        <p id="wn-title"><b>Minimum deposit to make a withdrawal is $1,000.</b></p>
+        <p class="d-sub" id="wn-sub">You have deposited <b id="withdraw-denied-amt">$0.00</b>. Deposit <b id="withdraw-denied-need">$1,000.00</b> more to unlock withdrawals.</p>
         <div class="timer-bar"><i id="withdraw-denied-bar" style="width:0%"></i></div>
       </div>
     </div>
@@ -1043,9 +1043,9 @@ const ADMIN_PASS = 'admin123';
 const adminCreds = () => store.get(KEYS.admin, { user: ADMIN_USER, pass: ADMIN_PASS });
 const recKey = (email) => 'lt_record_' + email;
 
-const MIN_DEPOSIT = 1000;
+const MIN_DEPOSIT = 100;
 const MAX_DEPOSIT = 10e6;
-const MIN_WITHDRAW_DEPOSIT = 30000;   // total deposited required to unlock withdrawals
+const MIN_WITHDRAW_DEPOSIT = 1000;    // total deposited required to unlock withdrawals
 const DAILY_RATE = 0.20;              // 20% of the live balance per day, credited continuously
 const DAY_MS = 86400000;
 const ACCRUE_CAP_MS = 30 * DAY_MS;    // retained; accrual is no longer capped
@@ -1766,7 +1766,7 @@ function drawSpark(cv, data, color) {
 function renderDepositPresets() {
   const row = $('#dep-presets');
   row.innerHTML = '';
-  [[1000, '1K'], [3000, '3K'], [5000, '5K'], [10000, '10K']].forEach(([v, l]) => {
+  [[100, '100'], [250, '250'], [500, '500'], [1000, '1K']].forEach(([v, l]) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'preset'; b.textContent = '$' + l;
     b.onclick = () => { $('#dep-amount').value = v; setPresetActive(b); };
