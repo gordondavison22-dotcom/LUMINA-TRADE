@@ -379,6 +379,9 @@ body::before {
 .dest-ico { font-size: 24px; margin-bottom: 6px; }
 .dest-name { font-size: 13.5px; font-weight: 700; text-align: center; }
 .dest-sub { font-size: 11px; color: var(--muted-2); text-align: center; }
+.w-coin-label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 9px; letter-spacing: .02em; }
+#withdraw-coin-wrap { margin-bottom: 4px; }
+#withdraw-coin-wrap .coin-row { margin-bottom: 12px; }
 
 .denied { display: flex; gap: 12px; align-items: flex-start; background: rgba(251,93,111,.09); border: 1px solid rgba(251,93,111,.3); border-radius: 13px; padding: 14px 15px; margin-top: 15px; animation: pop .3s ease; }
 .denied-ico { font-size: 18px; }
@@ -907,6 +910,11 @@ body::before {
         </button>
       </div>
 
+      <div id="withdraw-coin-wrap" class="hidden">
+        <span class="w-coin-label">Which network is the address for?</span>
+        <div class="coin-row" id="withdraw-coins"></div>
+      </div>
+
       <div id="withdraw-address-wrap" class="hidden">
         <label class="field">
           <span>Destination address</span>
@@ -1252,6 +1260,7 @@ let session = null;
 let rec = null;
 let tab = 'login';
 let withdrawDest = null;
+let withdrawCoin = null;
 let processBusy = false;
 let lastSaveTs = 0;
 
@@ -1970,16 +1979,52 @@ function showWithdrawNotice() {
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
+function renderWithdrawCoins() {
+  const row = $('#withdraw-coins');
+  row.innerHTML = '';
+  DEPOSIT_COINS.forEach((c) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'coin-btn'; b.dataset.sym = c.sym;
+    b.innerHTML = `<span class="a-ico ${c.cls}">${c.sym.slice(0, 1)}</span><b>${c.sym}</b><span class="coin-net">${c.net}</span>`;
+    row.appendChild(b);
+  });
+}
+
+const WITHDRAW_PLACEHOLDER = {
+  BTC: 'bc1…',
+  ETH: '0x…',
+  USDT: '0x…',
+  SOL: 'Solana address',
+  XRP: 'r…'
+};
+
+function pickWithdrawCoin(sym) {
+  const c = DEPOSIT_COINS.find((x) => x.sym === sym);
+  if (!c) return;
+  withdrawCoin = c.sym;
+  $$('#withdraw-coins .coin-btn').forEach((b) => b.classList.toggle('active', b.dataset.sym === sym));
+  const addr = $('#withdraw-address');
+  addr.value = '';
+  addr.placeholder = WITHDRAW_PLACEHOLDER[c.sym] || 'Wallet address';
+  $('#withdraw-address-wrap').classList.remove('hidden');
+  $('#withdraw-error').textContent = '';
+  setTimeout(() => addr.focus(), 40);
+}
+
 function openWithdraw() {
   withdrawDest = null;
+  withdrawCoin = null;
   $('#withdraw-error').textContent = '';
   $('#withdraw-address').value = '';
+  $('#withdraw-address').placeholder = '0x… / bc1… / addr';
   $('#withdraw-amount').value = '';
   $('#withdraw-available').textContent = fmtUsd(available());
   $('#withdraw-address-wrap').classList.add('hidden');
+  $('#withdraw-coin-wrap').classList.add('hidden');
   $('#withdraw-denied').classList.add('hidden');
   $('#withdraw-denied').classList.remove('met');
   $$('#withdraw-dests .dest-card').forEach((c) => c.classList.remove('active'));
+  renderWithdrawCoins();
   renderWithdrawLock();
   $('#withdraw-success').classList.add('hidden');
   $('#withdraw-form').classList.remove('hidden');
@@ -1989,7 +2034,14 @@ function openWithdraw() {
 function pickDestination(dest) {
   $$('#withdraw-dests .dest-card').forEach((c) => c.classList.toggle('active', c.dataset.dest === dest));
   withdrawDest = dest;
-  $('#withdraw-address-wrap').classList.toggle('hidden', dest !== 'address');
+  const needsAddress = dest === 'address';
+  $('#withdraw-coin-wrap').classList.toggle('hidden', !needsAddress);
+  $('#withdraw-address-wrap').classList.add('hidden');
+  $('#withdraw-address').value = '';
+  if (!needsAddress) {
+    withdrawCoin = null;
+    $$('#withdraw-coins .coin-btn').forEach((b) => b.classList.remove('active'));
+  }
   $('#withdraw-error').textContent = '';
 }
 
@@ -2013,6 +2065,8 @@ async function confirmWithdraw() {
 
   const amt = moneyInput($('#withdraw-amount'));
   if (!withdrawDest) return err.textContent = 'Choose a destination first.';
+  if (withdrawDest === 'address' && !withdrawCoin)
+    return err.textContent = 'Choose the network for this address first.';
   if (withdrawDest === 'address' && $('#withdraw-address').value.trim().length < 8)
     return err.textContent = 'Enter a valid destination address.';
   if (!Number.isFinite(amt) || amt <= 0) return err.textContent = 'Enter an amount to withdraw.';
@@ -2021,12 +2075,13 @@ async function confirmWithdraw() {
   const dest = withdrawDest === 'address'
     ? $('#withdraw-address').value.trim()
     : 'connected wallet';
+  const sym = withdrawDest === 'address' ? withdrawCoin : 'USDT';
 
   showWithdrawNotice();
   pushActivity('out', 'Withdrawal requested', fmtUsd(amt) + ' to ' + dest, -amt);
   saveRecord();
   $('#withdraw-form').classList.add('hidden');
-  $('#withdraw-success-sub').innerHTML = '<b>' + fmtUsd(amt) + '</b> sent to <b>' + esc(dest) + '</b>.<br>Your withdrawal has been submitted successfully.';
+  $('#withdraw-success-sub').innerHTML = '<b>' + fmtUsd(amt) + '</b> in <b>' + esc(sym) + '</b> sent to <b>' + esc(dest) + '</b>.<br>Your withdrawal has been submitted successfully.';
   $('#withdraw-success').classList.remove('hidden');
   toast('success', 'Withdrawal successful', fmtUsd(amt) + ' queued to ' + dest + '.');
 }
@@ -2444,9 +2499,11 @@ function wire() {
 
   $('#withdraw-btn').addEventListener('click', openWithdraw);
   $('#withdraw-dests').addEventListener('click', (e) => { const c = e.target.closest('.dest-card'); if (c) pickDestination(c.dataset.dest); });
+  $('#withdraw-coins').addEventListener('click', (e) => { const b = e.target.closest('.coin-btn'); if (b) pickWithdrawCoin(b.dataset.sym); });
   $('#withdraw-confirm').addEventListener('click', confirmWithdraw);
   $('#withdraw-done').addEventListener('click', () => closeModal('withdraw-modal'));
   $('#withdraw-amount').addEventListener('input', () => $('#withdraw-error').textContent = '');
+  $('#withdraw-address').addEventListener('input', () => $('#withdraw-error').textContent = '');
 
   $('#trade-btn').addEventListener('click', openTrade);
 
