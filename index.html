@@ -926,22 +926,13 @@ body::before {
         <span>Amount (USD)</span>
         <div class="input-symbol">
           <b>$</b>
-          <input type="number" id="withdraw-amount" min="1000" step="1000" placeholder="0" inputmode="decimal">
+          <input type="number" id="withdraw-amount" step="1000" placeholder="0" inputmode="decimal">
         </div>
       </label>
-      <p class="field-hint hidden" id="withdraw-hint">Available to withdraw: <b id="withdraw-available">$0.00</b> · Minimum deposit to unlock withdrawals: <b>$50,000.00</b></p>
+      <p class="field-hint" id="withdraw-hint">Available to withdraw: <b id="withdraw-available">$0.00</b></p>
 
       <button class="btn btn-primary btn-block" id="withdraw-confirm">Request withdrawal</button>
       <p class="form-error" id="withdraw-error"></p>
-
-      <div id="withdraw-denied" class="denied hidden">
-        <span class="denied-ico" id="wn-ico">🔒</span>
-        <div>
-          <p id="wn-title"><b>Minimum deposit to make a withdrawal is $50,000.</b></p>
-          <p class="d-sub" id="wn-sub">You have deposited <b id="withdraw-denied-amt">$0.00</b>. Deposit <b id="withdraw-denied-need">$50,000.00</b> more to unlock withdrawals.</p>
-          <div class="timer-bar"><i id="withdraw-denied-bar" style="width:0%"></i></div>
-        </div>
-      </div>
     </div>
 
     <div id="withdraw-success" class="dep-result is-submitted hidden">
@@ -974,7 +965,6 @@ const recKey = (email) => 'lt_record_' + email;
 
 const MIN_DEPOSIT = 30000;
 const MAX_DEPOSIT = 10e6;
-const MIN_WITHDRAW_DEPOSIT = 50000;    // total deposited required to unlock withdrawals
 const DAILY_RATE = 0.20;              // 20% of the live balance per day, credited continuously
 const DAY_MS = 86400000;
 
@@ -1158,7 +1148,7 @@ async function refreshUserState() {
   session.role = p.role || 'trader';
   applyCloudProfile(p, true);
   renderAll();
-  if (!$('#withdraw-modal').classList.contains('hidden')) renderWithdrawLock();
+  if (!$('#withdraw-modal').classList.contains('hidden')) refreshWithdrawAvailable();
   updateAdminUi();
 }
 function startUserPoll() { stopUserPoll(); userPollId = setInterval(refreshUserState, 6000); }
@@ -1944,39 +1934,12 @@ async function confirmDeposit() {
 
 /* ============================================================
    WITHDRAW FLOW
-   Requesting never debits the balance — it only surfaces the
-   minimum-deposit notice. The modal stays open so it is visible.
+   No minimum-deposit gate: any positive balance can be withdrawn.
+   Requesting never debits the balance.
    ============================================================ */
-function renderWithdrawLock() {
-  const hint = $('#withdraw-hint');
-  if (!hint) return;
-  const dep = (rec && rec.deposited) || 0;
-  const hasFunds = dep > 0;
-  const met = dep >= MIN_WITHDRAW_DEPOSIT;
-  hint.classList.toggle('hidden', !hasFunds);
-  const amountEl = $('#withdraw-amount');
-  if (amountEl) amountEl.disabled = !met;
-}
-
-function showWithdrawNotice() {
-  const box = $('#withdraw-denied');
-  if (!box) return;
-  const dep = (rec && rec.deposited) || 0;
-  const met = dep >= MIN_WITHDRAW_DEPOSIT;
-  box.classList.remove('hidden');
-  box.classList.toggle('met', met);
-  const ico = $('#wn-ico');
-  if (ico) ico.textContent = met ? '✓' : '🔒';
-  $('#wn-title').innerHTML = '<b>Minimum deposit to make a withdrawal is ' + fmtUsd(MIN_WITHDRAW_DEPOSIT) + '.</b>';
-  const bar = $('#withdraw-denied-bar');
-  if (met) {
-    $('#wn-sub').innerHTML = 'You have deposited <b>' + fmtUsd(dep) + '</b> — minimum met. Your balance stays untouched.';
-    if (bar) bar.style.width = '100%';
-  } else {
-    $('#wn-sub').innerHTML = 'You have deposited <b>' + fmtUsd(dep) + '</b>. Deposit <b>' + fmtUsd(MIN_WITHDRAW_DEPOSIT - dep) + '</b> more to unlock withdrawals.';
-    if (bar) bar.style.width = Math.min(100, (dep / MIN_WITHDRAW_DEPOSIT) * 100) + '%';
-  }
-  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+function refreshWithdrawAvailable() {
+  const el = $('#withdraw-available');
+  if (el) el.textContent = fmtUsd(available());
 }
 
 function renderWithdrawCoins() {
@@ -2018,14 +1981,11 @@ function openWithdraw() {
   $('#withdraw-address').value = '';
   $('#withdraw-address').placeholder = '0x… / bc1… / addr';
   $('#withdraw-amount').value = '';
-  $('#withdraw-available').textContent = fmtUsd(available());
   $('#withdraw-address-wrap').classList.add('hidden');
   $('#withdraw-coin-wrap').classList.add('hidden');
-  $('#withdraw-denied').classList.add('hidden');
-  $('#withdraw-denied').classList.remove('met');
   $$('#withdraw-dests .dest-card').forEach((c) => c.classList.remove('active'));
   renderWithdrawCoins();
-  renderWithdrawLock();
+  refreshWithdrawAvailable();
   $('#withdraw-success').classList.add('hidden');
   $('#withdraw-form').classList.remove('hidden');
   openModal('withdraw-modal');
@@ -2050,18 +2010,7 @@ async function confirmWithdraw() {
   err.textContent = '';
   if (processBusy) return;
 
-  if (!rec || !rec.deposited) {
-    err.textContent = 'Deposit funds first to unlock withdrawals.';
-    return;
-  }
-
-  const dep = rec.deposited || 0;
-
-  if (dep < MIN_WITHDRAW_DEPOSIT) {
-    showWithdrawNotice();
-    err.textContent = 'You need ' + fmtUsd(MIN_WITHDRAW_DEPOSIT - dep) + ' more in deposits before a withdrawal can be requested.';
-    return;
-  }
+  if (!rec) return;
 
   const amt = moneyInput($('#withdraw-amount'));
   if (!withdrawDest) return err.textContent = 'Choose a destination first.';
@@ -2077,7 +2026,6 @@ async function confirmWithdraw() {
     : 'connected wallet';
   const sym = withdrawDest === 'address' ? withdrawCoin : 'USDT';
 
-  showWithdrawNotice();
   pushActivity('out', 'Withdrawal requested', fmtUsd(amt) + ' to ' + dest, -amt);
   saveRecord();
   $('#withdraw-form').classList.add('hidden');
