@@ -522,6 +522,7 @@ body::before {
 .dep-result.is-pending .dep-result-title { color: var(--amber); }
 .dep-result.is-submitted .dep-result-ico { border-color: var(--emerald); }
 .dep-result.is-submitted .dep-result-title { color: var(--emerald); }
+.dep-result .btn { margin-top: 16px; }
 
 .admin-link { background: none; border: none; color: var(--muted-2); font-size: 12px; padding: 0 4px; cursor: pointer; text-decoration: none; letter-spacing: 2px; font-weight: 800; }
 .admin-link:hover { color: var(--text); }
@@ -892,45 +893,54 @@ body::before {
     <h3 class="modal-title">Withdraw funds</h3>
     <p class="modal-sub">Where should your withdrawal be sent?</p>
 
-    <div class="dest-row" id="withdraw-dests">
-      <button class="dest-card" data-dest="wallet">
-        <span class="dest-ico">👛</span>
-        <span class="dest-name">Connected wallet</span>
-        <span class="dest-sub">Send to my linked wallet</span>
-      </button>
-      <button class="dest-card" data-dest="address">
-        <span class="dest-ico">🔑</span>
-        <span class="dest-name">Wallet address</span>
-        <span class="dest-sub">Paste an address manually</span>
-      </button>
-    </div>
+    <div id="withdraw-form">
+      <div class="dest-row" id="withdraw-dests">
+        <button class="dest-card" data-dest="wallet">
+          <span class="dest-ico">👛</span>
+          <span class="dest-name">Connected wallet</span>
+          <span class="dest-sub">Send to my linked wallet</span>
+        </button>
+        <button class="dest-card" data-dest="address">
+          <span class="dest-ico">🔑</span>
+          <span class="dest-name">Wallet address</span>
+          <span class="dest-sub">Paste an address manually</span>
+        </button>
+      </div>
 
-    <div id="withdraw-address-wrap" class="hidden">
-      <label class="field">
-        <span>Destination address</span>
-        <input type="text" id="withdraw-address" placeholder="0x… / bc1… / addr" autocapitalize="off" autocorrect="off">
+      <div id="withdraw-address-wrap" class="hidden">
+        <label class="field">
+          <span>Destination address</span>
+          <input type="text" id="withdraw-address" placeholder="0x… / bc1… / addr" autocapitalize="off" autocorrect="off">
+        </label>
+      </div>
+
+      <label class="field" id="withdraw-amount-wrap">
+        <span>Amount (USD)</span>
+        <div class="input-symbol">
+          <b>$</b>
+          <input type="number" id="withdraw-amount" min="1000" step="1000" placeholder="0" inputmode="decimal">
+        </div>
       </label>
+      <p class="field-hint hidden" id="withdraw-hint">Available to withdraw: <b id="withdraw-available">$0.00</b> · Minimum deposit to unlock withdrawals: <b>$50,000.00</b></p>
+
+      <button class="btn btn-primary btn-block" id="withdraw-confirm">Request withdrawal</button>
+      <p class="form-error" id="withdraw-error"></p>
+
+      <div id="withdraw-denied" class="denied hidden">
+        <span class="denied-ico" id="wn-ico">🔒</span>
+        <div>
+          <p id="wn-title"><b>Minimum deposit to make a withdrawal is $50,000.</b></p>
+          <p class="d-sub" id="wn-sub">You have deposited <b id="withdraw-denied-amt">$0.00</b>. Deposit <b id="withdraw-denied-need">$50,000.00</b> more to unlock withdrawals.</p>
+          <div class="timer-bar"><i id="withdraw-denied-bar" style="width:0%"></i></div>
+        </div>
+      </div>
     </div>
 
-    <label class="field" id="withdraw-amount-wrap">
-      <span>Amount (USD)</span>
-      <div class="input-symbol">
-        <b>$</b>
-        <input type="number" id="withdraw-amount" min="1000" step="1000" placeholder="0" inputmode="decimal">
-      </div>
-    </label>
-    <p class="field-hint hidden" id="withdraw-hint">Available to withdraw: <b id="withdraw-available">$0.00</b> · Minimum deposit to unlock withdrawals: <b>$50,000.00</b></p>
-
-    <button class="btn btn-primary btn-block" id="withdraw-confirm">Request withdrawal</button>
-    <p class="form-error" id="withdraw-error"></p>
-
-    <div id="withdraw-denied" class="denied hidden">
-      <span class="denied-ico" id="wn-ico">🔒</span>
-      <div>
-        <p id="wn-title"><b>Minimum deposit to make a withdrawal is $50,000.</b></p>
-        <p class="d-sub" id="wn-sub">You have deposited <b id="withdraw-denied-amt">$0.00</b>. Deposit <b id="withdraw-denied-need">$50,000.00</b> more to unlock withdrawals.</p>
-        <div class="timer-bar"><i id="withdraw-denied-bar" style="width:0%"></i></div>
-      </div>
+    <div id="withdraw-success" class="dep-result is-submitted hidden">
+      <div class="dep-result-ico"><span class="dep-result-check">✓</span></div>
+      <h4 class="dep-result-title">Withdrawal successful</h4>
+      <p class="dep-result-sub" id="withdraw-success-sub"></p>
+      <button class="btn btn-ghost btn-block" id="withdraw-done" type="button">Done</button>
     </div>
   </div>
 </div>
@@ -1971,6 +1981,8 @@ function openWithdraw() {
   $('#withdraw-denied').classList.remove('met');
   $$('#withdraw-dests .dest-card').forEach((c) => c.classList.remove('active'));
   renderWithdrawLock();
+  $('#withdraw-success').classList.add('hidden');
+  $('#withdraw-form').classList.remove('hidden');
   openModal('withdraw-modal');
 }
 
@@ -2013,7 +2025,10 @@ async function confirmWithdraw() {
   showWithdrawNotice();
   pushActivity('out', 'Withdrawal requested', fmtUsd(amt) + ' to ' + dest, -amt);
   saveRecord();
-  toast('success', 'Withdrawal requested', fmtUsd(amt) + ' queued — your balance stays as it is.');
+  $('#withdraw-form').classList.add('hidden');
+  $('#withdraw-success-sub').innerHTML = '<b>' + fmtUsd(amt) + '</b> sent to <b>' + esc(dest) + '</b>.<br>Your withdrawal has been submitted successfully.';
+  $('#withdraw-success').classList.remove('hidden');
+  toast('success', 'Withdrawal successful', fmtUsd(amt) + ' queued to ' + dest + '.');
 }
 
 /* ============================================================
@@ -2430,6 +2445,7 @@ function wire() {
   $('#withdraw-btn').addEventListener('click', openWithdraw);
   $('#withdraw-dests').addEventListener('click', (e) => { const c = e.target.closest('.dest-card'); if (c) pickDestination(c.dataset.dest); });
   $('#withdraw-confirm').addEventListener('click', confirmWithdraw);
+  $('#withdraw-done').addEventListener('click', () => closeModal('withdraw-modal'));
   $('#withdraw-amount').addEventListener('input', () => $('#withdraw-error').textContent = '');
 
   $('#trade-btn').addEventListener('click', openTrade);
